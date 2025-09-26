@@ -1,0 +1,38 @@
+# WebSec Lab — Overall System DFD
+
+```mermaid
+flowchart LR
+
+%% -------------------- THEME --------------------
+classDef process   fill:#eef7ff,stroke:#1976d2,stroke-width:1px,color:#0d47a1;
+classDef datastore fill:#e9f7ef,stroke:#2e7d32,stroke-width:1px,color:#1b5e20;
+classDef external  fill:#fff8e1,stroke:#f9a825,stroke-width:1px,color:#8d6e00;
+
+%% -------------------- Trust Boundaries --------------------
+subgraph B1["Trust Boundary: Client (Browser)"]
+  direction LR
+  U[External User]:::external
+  A[Admin User]:::external
+  FE[Frontend (React SPA)]:::process
+end
+style B1 fill:#fff0f0,stroke:#d32f2f,stroke-width:2px,color:#b71c1c
+
+subgraph B2["Trust Boundary: Server (App & Data)"]
+  direction LR
+  API[Backend API (Express/Node)]:::process
+  DB[(SQLite Database\nusers, products, orders, items, comments, cart)]:::datastore
+  MEDIA[(Secure File Store\n/uploads_secure → /media/:id)]:::datastore
+end
+style B2 fill:#fff0f0,stroke:#d32f2f,stroke-width:2px,color:#b71c1c
+
+%% -------------------- Flows --------------------
+U -->|Use app via browser| FE
+A -->|Admin UI| FE
+
+FE -->|HTTPS fetch (REST)\nGET/POST/DELETE| API
+
+API -->|Parameterised SQL| DB
+DB --> API
+
+API -->|Store/Serve media| MEDIA
+MEDIA -->|GET /media/:id| FE

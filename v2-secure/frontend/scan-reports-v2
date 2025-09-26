@@ -1,0 +1,35 @@
+# run-tests-v2.ps1
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$base = "http://localhost:4000"
+$prodId = 1
+$reportsDir = Join-Path -Path (Get-Location) -ChildPath "scan-reports-v2"
+
+if (-not (Test-Path $reportsDir)) { New-Item -ItemType Directory -Path $reportsDir | Out-Null }
+
+# 1: baseline products
+Invoke-RestMethod -Uri "$base/api/products" -Method Get | ConvertTo-Json -Depth 10 | Out-File (Join-Path $reportsDir "products-baseline.json") -Encoding UTF8
+
+# 2: headers
+Invoke-WebRequest -Uri "$base/api/products" -Method Get -ErrorAction Stop | ForEach-Object {
+  $txt = "Status: $($_.StatusCode) $($_.StatusDescription)`n`nHeaders:`n"
+  foreach ($k in $_.Headers.Keys) { $txt += "$k: $($._headers[$k])`n" } 
+} | Out-File (Join-Path $reportsDir "products-headers.txt") -Encoding UTF8
+
+# 3: normal search
+Invoke-RestMethod -Uri "$base/api/products/search?q=__no_such_product__" -Method Get | ConvertTo-Json -Depth 10 | Out-File (Join-Path $reportsDir "normal-search.json") -Encoding UTF8
+
+# 4: SQLi payload search
+$sqli = Invoke-RestMethod -Uri "$base/api/products/search?q=%27%20OR%20%271%27%3D%271" -Method Get
+$sqli | ConvertTo-Json -Depth 10 | Out-File (Join-Path $reportsDir "sqli-search.json") -Encoding UTF8
+
+# 5: POST XSS payload (expected sanitized/escaped)
+$payload = @{ username="attacker"; text='<script>console.log("XSS payload executed");alert("XSS: v1")</script>' } | ConvertTo-Json
+Invoke-RestMethod -Uri "$base/api/products/$prodId/comments" -Method Post -Body $payload -ContentType "application/json" | ConvertTo-Json -Depth 5 | Out-File (Join-Path $reportsDir "xss-post-response.json") -Encoding UTF8
+
+# 6: fetch comments
+Invoke-RestMethod -Uri "$base/api/products/$prodId/comments" -Method Get | ConvertTo-Json -Depth 10 | Out-File (Join-Path $reportsDir "comments-after-xss.json") -Encoding UTF8
+
+Write-Host "v2 tests done. Files in $reportsDir"
+Write-Host "Expectations: SQLi payload does NOT return unexpected rows; comments-after-xss.json should NOT contain raw <script> tags (sanitised/escaped)."
